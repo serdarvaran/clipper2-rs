@@ -11,6 +11,8 @@ against the C++ library. The checks run on thousands of random inputs for every 
 The triangulation is the exception: upstream has withdrawn it, and clipper2-rs maintains and
 fixes it (see [Triangulation](#triangulation)).
 
+Project page (Turkish): <https://vrnsoft.com.tr/yazilim/clipper2-rs>
+
 ```toml
 [dependencies]
 clipper2-rs = "0.3"

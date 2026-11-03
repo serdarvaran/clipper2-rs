@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 description = "Pure Rust port of Clipper2: polygon clipping, offsetting and triangulation, tested bit-for-bit against the C++ library"
 repository = "https://github.com/serdarvaran/clipper2-rs"
+homepage = "https://vrnsoft.com.tr/yazilim/clipper2-rs"
 readme = "../README.md"
 keywords = ["clipper", "polygon", "boolean", "offset", "geometry"]
 categories = ["algorithms", "graphics", "mathematics"]
