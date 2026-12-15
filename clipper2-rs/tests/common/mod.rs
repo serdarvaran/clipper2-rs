@@ -339,7 +339,7 @@ pub fn read_upstream_tests(file: &Path) -> Vec<UpstreamCase> {
 }
 
 /// `(path, parent, is_hole)` per node in DFS pre-order, parent as an index into this list
-/// (-1 at the top level) — the reference's `RefTree` layout.
+/// (-1 at the top level), as in the reference's `RefTree`.
 pub fn flatten_tree(tree: &clipper2_rs::PolyTree64) -> Vec<(RefPath, i32, bool)> {
     let order = tree.dfs();
     let mut pos = vec![0i32; tree.len()];
