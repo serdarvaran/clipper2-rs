@@ -11,7 +11,23 @@ against the C++ library. The checks run on thousands of random inputs for every 
 The triangulation is the exception: upstream has withdrawn it, and clipper2-rs maintains and
 fixes it (see [Triangulation](#triangulation)).
 
+![Output of clipper2-rs: the intersection and difference of a star and a circle, a star inflated with round joins and shrunk with miter joins, and a disc with a star-shaped hole triangulated](https://raw.githubusercontent.com/serdarvaran/clipper2-rs/master/docs/operations.svg)
+
+*Drawn from clipper2-rs output; dashed lines are the inputs.*
+
 Project page (Turkish): <https://vrnsoft.com.tr/yazilim/clipper2-rs>
+
+## Why clipper2-rs
+
+Clipper2 is a widely used polygon clipping and offsetting library. Using it from Rust has meant a
+C++ toolchain and `unsafe` FFI, or a port with no evidence that it gives the same answers.
+
+- Nothing to link: plain Rust, no dependencies, no `unsafe`.
+- Same results as the C++ library, bit for bit, on thousands of random inputs per operation.
+- Faster than the C++ library in every benchmark below (or equal, for Delaunay triangulation).
+- The triangulation upstream withdrew is kept, fixed and tested.
+
+## Quick start
 
 ```toml
 [dependencies]
@@ -180,8 +196,8 @@ clipper2-rs. Libraries should leave the choice to the final application.
 | `scripts/memguard.sh` | runs a command and kills it when it exceeds a memory or time limit |
 
 Use `scripts/memguard.sh` for large randomized runs. Upstream's triangulation can exhaust
-memory on degenerate input (see 3 above), so a guard keeps such a run from taking down the
-machine. For example:
+memory on degenerate input (see [Triangulation](#triangulation)), so a guard keeps such a run
+from taking down the machine. For example:
 
 ```sh
 CLIPPER2_DIFF_CASES=20000 scripts/memguard.sh 2500 1800 cargo test --release --workspace
