@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 (2026-12-15)
+
+- Decide Delaunay flips with an exact in-circle test. The floating-point test gave cocircular
+  vertices random signs, and `triangulate(.., true)` flipped their edges until memory ran out
+  ([#1](https://github.com/serdarvaran/clipper2-rs/issues/1)).
+
 ## 0.3.1 (2026-12-15)
 
 Documentation only: the README shows the operations, says what the crate is for and links the
