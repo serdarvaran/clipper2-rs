@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (2026-12-15)
+
+Documentation only: the README shows the operations, says what the crate is for and links the
+project page (also the crate's homepage) and sponsor links. No code changes.
+
 ## 0.3.0 (2026-11-02)
 
 - Keep each offset group's distance sign local; adding a degenerate group no longer
