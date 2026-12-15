@@ -100,17 +100,84 @@ fn right_turning(p1: Point64, p2: Point64, p3: Point64) -> bool {
     cross_product_sign_t(p1, p2, p3) > 0
 }
 
-fn in_circle_test(pt_a: Point64, pt_b: Point64, pt_c: Point64, pt_d: Point64) -> f64 {
-    let m00 = pt_a.x.wrapping_sub(pt_d.x) as f64;
-    let m01 = pt_a.y.wrapping_sub(pt_d.y) as f64;
-    let m02 = sqr(m00) + sqr(m01);
-    let m10 = pt_b.x.wrapping_sub(pt_d.x) as f64;
-    let m11 = pt_b.y.wrapping_sub(pt_d.y) as f64;
-    let m12 = sqr(m10) + sqr(m11);
-    let m20 = pt_c.x.wrapping_sub(pt_d.x) as f64;
-    let m21 = pt_c.y.wrapping_sub(pt_d.y) as f64;
-    let m22 = sqr(m20) + sqr(m21);
-    m00 * (m11 * m22 - m21 * m12) - m10 * (m01 * m22 - m21 * m02) + m20 * (m01 * m12 - m11 * m02)
+/// The sign of the in-circle determinant, computed exactly. Upstream rounds it to `f64`, which
+/// gives cocircular points random signs, and Delaunay then flips their edges without end.
+fn in_circle_sign(pt_a: Point64, pt_b: Point64, pt_c: Point64, pt_d: Point64) -> i32 {
+    // Shewchuk's floating-point filter (`iccerrboundA` is about 1.1e-15; the margin covers
+    // rounding the integer differences): beyond the bound the f64 sign is right.
+    const ERR_BOUND: f64 = 1e-14;
+    let rowf = |p: Point64| {
+        let (x, y) = ((p.x - pt_d.x) as f64, (p.y - pt_d.y) as f64);
+        (x, y, x * x + y * y)
+    };
+    let (ax, ay, a2) = rowf(pt_a);
+    let (bx, by, b2) = rowf(pt_b);
+    let (cx, cy, c2) = rowf(pt_c);
+    let (bc, ca, ab) = (bx * cy - by * cx, cx * ay - cy * ax, ax * by - ay * bx);
+    let det = a2 * bc + b2 * ca + c2 * ab;
+    let permanent = a2 * ((bx * cy).abs() + (by * cx).abs())
+        + b2 * ((cx * ay).abs() + (cy * ax).abs())
+        + c2 * ((ax * by).abs() + (ay * bx).abs());
+    if det.abs() > ERR_BOUND * permanent {
+        return if det > 0.0 { 1 } else { -1 };
+    }
+    // Coordinates are within MIN_COORD..=MAX_COORD: differences take 63 bits, lifted terms and
+    // cross products 126, and the sum of their products 253.
+    let row = |p: Point64| {
+        let (x, y) = ((p.x - pt_d.x) as i128, (p.y - pt_d.y) as i128);
+        (x, y, x * x + y * y)
+    };
+    let (ax, ay, a2) = row(pt_a);
+    let (bx, by, b2) = row(pt_b);
+    let (cx, cy, c2) = row(pt_c);
+    // Below 2^30 the determinant stays under 12 * 2^120 and fits an i128.
+    if [ax, ay, bx, by, cx, cy].iter().all(|v| v.abs() < 1 << 30) {
+        let det = a2 * (bx * cy - by * cx) + b2 * (cx * ay - cy * ax) + c2 * (ax * by - ay * bx);
+        return det.signum() as i32;
+    }
+    let det = wide_mul(a2, bx * cy - by * cx)
+        .add(wide_mul(b2, cx * ay - cy * ax))
+        .add(wide_mul(c2, ax * by - ay * bx));
+    if det.hi != 0 {
+        det.hi.signum() as i32
+    } else {
+        (det.lo != 0) as i32
+    }
+}
+
+/// A two's complement 256-bit integer.
+#[derive(Clone, Copy)]
+struct I256 {
+    hi: i128,
+    lo: u128,
+}
+
+impl I256 {
+    fn add(self, o: I256) -> I256 {
+        let (lo, carry) = self.lo.overflowing_add(o.lo);
+        I256 {
+            hi: self.hi + o.hi + carry as i128,
+            lo,
+        }
+    }
+}
+
+/// `x * y` for `|x|, |y| < 2^126`.
+fn wide_mul(x: i128, y: i128) -> I256 {
+    const LOW: u128 = u64::MAX as u128;
+    let (mx, my) = (x.unsigned_abs(), y.unsigned_abs());
+    let (x1, x0, y1, y0) = (mx >> 64, mx & LOW, my >> 64, my & LOW);
+    let mid = x1 * y0 + x0 * y1;
+    let (lo, carry) = (x0 * y0).overflowing_add(mid << 64);
+    let hi = (x1 * y1 + (mid >> 64) + carry as u128) as i128;
+    if (x < 0) == (y < 0) {
+        I256 { hi, lo }
+    } else {
+        I256 {
+            hi: -hi - (lo != 0) as i128,
+            lo: lo.wrapping_neg(),
+        }
+    }
 }
 
 fn shortest_dist_from_segment(pt: Point64, seg1: Point64, seg2: Point64) -> f64 {
@@ -406,8 +473,8 @@ impl Delaunay {
         if cross_product_sign_t(pa, pl, pr) == 0 {
             return Ok(());
         }
-        let ict = in_circle_test(pa, pl, pr, pb);
-        if ict == 0.0 || right_turning(pa, pl, pr) == (ict < 0.0) {
+        let ict = in_circle_sign(pa, pl, pr, pb);
+        if ict == 0 || right_turning(pa, pl, pr) == (ict < 0) {
             return Ok(()); // on or outside the circle
         }
         self.em(edge).v_l = vert_a;
@@ -1539,4 +1606,42 @@ pub fn triangulate_d(
         scale_paths(paths, scale, scale).map_err(|_| TriangulateError::CoordinateOutOfRange)?;
     let sol = triangulate(&pp64, use_delaunay)?;
     scale_paths(&sol, 1.0 / scale, 1.0 / scale).map_err(|_| TriangulateError::CoordinateOutOfRange)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wide_mul_matches_i128_and_the_limits() {
+        for (x, y) in [
+            (0, 5),
+            (-7, 3),
+            (i64::MAX as i128, -(i64::MAX as i128)),
+            (-1 << 62, -1 << 62),
+        ] {
+            let p = wide_mul(x, y);
+            assert_eq!(
+                (p.hi, p.lo),
+                (if x * y < 0 { -1 } else { 0 }, (x * y) as u128)
+            );
+        }
+        let big = (1i128 << 126) - 1;
+        // (2^126 - 1)^2 = (2^124 - 1) * 2^128 + 2^127 + 1
+        let p = wide_mul(big, big);
+        assert_eq!((p.hi, p.lo), ((1 << 124) - 1, (1 << 127) + 1));
+        let n = wide_mul(-big, big);
+        assert_eq!((n.hi, n.lo), (-(1 << 124), !((1u128 << 127) + 1) + 1));
+        let z = p.add(n);
+        assert_eq!((z.hi, z.lo), (0, 0));
+    }
+
+    #[test]
+    fn in_circle_sign_at_the_coordinate_limits() {
+        let m = crate::core::MAX_COORD;
+        let (a, b, c) = (Point64::new(m, 0), Point64::new(0, m), Point64::new(-m, 0));
+        assert_eq!(in_circle_sign(a, b, c, Point64::new(0, -m)), 0);
+        assert_eq!(in_circle_sign(a, b, c, Point64::new(0, 1 - m)), 1);
+        assert_eq!(in_circle_sign(a, b, c, Point64::new(1, -m)), -1);
+    }
 }

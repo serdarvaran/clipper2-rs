@@ -937,6 +937,34 @@ fn invalid_input_is_rejected() {
 }
 
 /// Upstream drops a triangle with a side of length 1 (and returns no triangles at all here).
+/// All eight vertices lie on one circle. Rounding gave the in-circle test random signs, so
+/// Delaunay flipped edges back and forth without end (issue #1).
+#[test]
+fn cocircular_vertices_are_not_flipped_forever() {
+    assert_valid(&paths(&[&[
+        (58084405, 36284733),
+        (-40072451, 36284733),
+        (-49483416, 26873768),
+        (-57117211, -60380900),
+        (-49483416, -71283088),
+        (-40072451, -80694053),
+        (58084405, -80694053),
+        (75129165, -60380900),
+    ]]));
+    let (a, b) = (MAX_COORD / 3 * 2, MAX_COORD / 5);
+    let octagon = paths(&[&[
+        (a, b),
+        (b, a),
+        (-b, a),
+        (-a, b),
+        (-a, -b),
+        (-b, -a),
+        (b, -a),
+        (a, -b),
+    ]]);
+    assert_eq!(triangulate(&octagon, true).unwrap().len(), 6);
+}
+
 #[test]
 fn unit_triangle_is_triangulated() {
     let tiny = paths(&[&[(0, 0), (1, 0), (0, 1)]]);

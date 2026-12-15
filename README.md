@@ -166,6 +166,9 @@ clipper2-rs returns no wrong triangulation and fails on 0.005% and 0.26% of them
   further along the same row, splits edges at vertices that touching paths share, keeps
   triangles with a side of length 1, and keeps the inner local minimum of a vertex shared by
   several paths when the enclosing path has one there;
+- decides Delaunay flips with an exact in-circle test. Upstream rounds it to floating point,
+  which on cocircular vertices (a regular polygon at large coordinates, for example) gives
+  random signs, so edges are flipped back and forth until memory runs out;
 - always terminates. On some self-intersecting paths, upstream's outline walk never ends and
   keeps allocating memory; clipper2-rs stops it after one full lap and returns
   `TriangulateError::Degenerate`;
